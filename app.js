@@ -3,7 +3,7 @@ const load = (s, k, d) => { try { return JSON.parse(s.getItem(k)) ?? d; } catch 
 
 let events = load(localStorage, 'events', []);
 let auth = load(sessionStorage, 'auth', null);
-let tokenClient, audio, activeId = null, synced = false;
+let audio, activeId = null, synced = false;
 
 const clock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
@@ -67,61 +67,32 @@ function alertUser(text) {
 }
 
 function connect() {
-  audio ??= new AudioContext();
-  audio.resume();
-  window.Notification?.requestPermission();
-  if (!window.google) { $('msg').textContent = 'Google sign-in is still loading. Try again.'; return; }
-  tokenClient ??= google.accounts.oauth2.initTokenClient({
-    client_id: CONFIG.clientId,
-    scope: 'https://www.googleapis.com/auth/calendar.events.readonly',
-    callback: res => {
-      if (res.error) { $('msg').textContent = 'Sign-in failed: ' + res.error; return; }
-      auth = { token: res.access_token, expires: Date.now() + (res.expires_in - 60) * 1000 };
-      sessionStorage.setItem('auth', JSON.stringify(auth));
-      sync();
-    }
-  });
-  tokenClient.requestAccessToken();
+  const url = prompt('Paste your Apps Script URL');
+  if (url) { localStorage.setItem('feed', url.trim()); sync(); }
 }
 
 async function sync() {
-  if (!auth || Date.now() > auth.expires) {
-    synced = false;
-    $('connect').hidden = false;
-    $('connect').textContent = events.length ? 'Reconnect to get calendar changes' : 'Connect Google Calendar';
-    return;
-  }
-  const from = new Date(); from.setHours(0, 0, 0, 0);
-  const to = new Date(from); to.setDate(to.getDate() + 2);
-  const query = new URLSearchParams({
-    timeMin: from.toISOString(), timeMax: to.toISOString(),
-    singleEvents: true, orderBy: 'startTime', maxResults: 100
-  });
+  const url = localStorage.getItem('feed');
+  $('connect').hidden = !!url;
+  if (!url) return;
   try {
-    const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CONFIG.calendarId)}/events?${query}`,
-      { headers: { Authorization: 'Bearer ' + auth.token } });
-    if (res.status === 401) { auth = null; return sync(); }
-    if (!res.ok) throw new Error((await res.json()).error.message);
-    const data = await res.json();
-    events = data.items
-      .filter(e => e.start?.dateTime)
-      .filter(e => (e.summary || '').toLowerCase().includes(CONFIG.keyword.toLowerCase()))
-      .filter(e => !e.attendees?.some(a => a.self && a.responseStatus === 'declined'))
-      .map(e => ({
-        id: e.id,
-        title: e.summary || 'Busy',
-        desc: new DOMParser().parseFromString(e.description || '', 'text/html').body.textContent,
-        start: Date.parse(e.start.dateTime),
-        end: Date.parse(e.end.dateTime)
-      }));
+    const all = await (await fetch(url)).json();
+    events = all.filter(e => e.title.toLowerCase().includes(CONFIG.keyword.toLowerCase()));
     localStorage.setItem('events', JSON.stringify(events));
     synced = true;
-    $('connect').hidden = true;
     $('msg').textContent = 'Synced at ' + clock(Date.now());
-  } catch (err) {
-    $('msg').textContent = 'Could not sync: ' + err.message;
+  } catch {
+    $('connect').hidden = false;
+    $('msg').textContent = 'Could not sync. Click Connect to paste the URL again.';
   }
 }
+
+// Browsers need one click before they allow the beep
+document.addEventListener('click', () => {
+  audio ??= new AudioContext();
+  audio.resume();
+  window.Notification?.requestPermission();
+}, { once: true });
 
 function tick() {
   const now = Date.now();
@@ -167,5 +138,7 @@ function setWide(wide) {
   localStorage.setItem('wide', wide);
 }
 
-$('toggle').onclick = () => setWide(!document.querySelector('main').classList.contains('wide'));
-setWide(localStorage.getItem('wide') === 'true');
+if ($('toggle')) {
+  $('toggle').onclick = () => setWide(!document.querySelector('main').classList.contains('wide'));
+  setWide(localStorage.getItem('wide') === 'true');
+}
