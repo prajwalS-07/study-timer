@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study timer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <p id="state">Connect your calendar to begin.</p>
+  <h1 id="title"></h1>
+  <p id="desc"></p>
+  <div id="time" role="timer">--:--</div>
+  <progress id="bar" max="1" value="0"></progress>
+  <button id="connect">Connect Google Calendar</button>
+  <p id="msg" aria-live="polite"></p>
+  <h2>Today’s study blocks</h2>
+  <ul id="list"></ul>
+</main>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
+</body>
+</html>
