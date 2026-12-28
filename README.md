@@ -9,7 +9,6 @@ A park-at-dusk study timer that runs off your Google Calendar.
 - Splits sessions into focus and break blocks
 - Expandable daily schedule that you can hide
 - Beeps when a block changes
-- Optional crickets and breeze
 
 ## Calendar format
 Put the cycles in the event description:
@@ -63,7 +62,6 @@ Then open http://localhost:8000.
 | `app.js` | Calendar sync and timer |
 | `style.css` | Base styles |
 | `park.css` | Park theme |
-| `park.js` | Ambient sound |
 | `config.js` | Your settings |
 
 ## Notes
