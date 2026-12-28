@@ -4,19 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Study timer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;400;600&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="park.css">
 </head>
 <body>
 <main>
-  <p id="state">Connect your calendar to begin.</p>
-  <h1 id="title"></h1>
-  <p id="desc"></p>
-  <div id="time" role="timer">--:--</div>
-  <progress id="bar" max="1" value="0"></progress>
-  <button id="connect">Connect Google Calendar</button>
-  <p id="msg" aria-live="polite"></p>
-  <h2>Today’s study blocks</h2>
-  <ul id="list"></ul>
+  <button id="toggle">Hide Schedule</button>
+  <section class="focus">
+    <p id="state">Connect your calendar to begin.</p>
+    <div class="clock">
+      <svg viewBox="0 0 200 200" aria-hidden="true"><circle class="track" cx="100" cy="100" r="94"/><circle id="arc" cx="100" cy="100" r="94" pathLength="100"/></svg>
+      <div><div id="time" role="timer">--:--</div><p id="phase"></p></div>
+    </div>
+    <h1 id="title"></h1>
+    <div id="steps" aria-hidden="true"></div>
+    <button id="connect">Connect Google Calendar</button>
+    <p id="msg" aria-live="polite"></p>
+  </section>
+  <section id="list" aria-label="Today’s schedule"></section>
 </main>
 <script src="config.js"></script>
 <script src="app.js"></script>

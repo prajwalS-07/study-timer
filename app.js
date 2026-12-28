@@ -14,6 +14,48 @@ function format(ms) {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
+// Splits "3x (20m study / 2m break) + ..." descriptions into blocks
+function segments(e) {
+  const out = [];
+  let t = e.start, n = 0;
+  const add = (mins, rest) => {
+    const end = Math.min(e.end, t + mins * 60000);
+    if (end > t) out.push({ start: t, end, rest, name: rest ? 'Break' : `Focus ${++n}` });
+    t = end;
+  };
+  for (const [, times, work, pause] of (e.desc || '').matchAll(/(\d+)\s*x\s*\(\s*(\d+)\s*m[^/)]*\/\s*(\d+)\s*m/gi)) {
+    for (let i = 0; i < Math.min(+times, 20); i++) { add(+work, false); add(+pause, true); }
+  }
+  const rest = /break|free|lunch|dinner/i.test(e.title);
+  if (!out.length) return [{ start: e.start, end: e.end, rest, name: rest ? 'Break' : 'Focus' }];
+  if (t < e.end) out.push({ start: t, end: e.end, rest: true, name: 'Buffer' });
+  return out;
+}
+
+const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+const name = e => e.title.replace(/\s*\(Pomodoro\)/i, '');
+const opened = new Set();
+let drawn = '';
+
+function renderList(now, current) {
+  const today = new Date().toDateString();
+  $('list').replaceChildren(...events.filter(e => new Date(e.start).toDateString() === today).map(e => {
+    const box = el('details', '', e.end <= now ? 'past' : e === current ? 'on' : '');
+    box.open = opened.has(e.id);
+    box.ontoggle = () => box.open ? opened.add(e.id) : opened.delete(e.id);
+    const head = el('summary');
+    head.append(el('time', clock(e.start)), el('span', name(e)));
+    box.append(head);
+    for (const s of segments(e)) {
+      const row = el('div', '', 'row' + (s.rest ? ' rest' : '') + (s.start <= now && now < s.end ? ' live' : ''));
+      row.append(el('time', `${clock(s.start)} – ${clock(s.end)}`), el('span', s.name));
+      box.append(row);
+    }
+    if (e.desc) box.append(el('p', e.desc));
+    return box;
+  }));
+}
+
 function alertUser(text) {
   if (audio) {
     const o = audio.createOscillator();
@@ -86,33 +128,44 @@ function tick() {
   const current = events.find(e => e.start <= now && now < e.end);
   const next = events.find(e => e.start > now);
   const shown = current || next;
+  const parts = current ? segments(current) : [];
+  const i = parts.findIndex(s => now < s.end);
+  const part = parts[i];
 
-  if (activeId && activeId !== current?.id) alertUser('Study block finished');
-  if (current && activeId !== current.id) alertUser('Started: ' + current.title);
-  activeId = current?.id ?? null;
+  const key = part ? current.id + i : null;
+  if (activeId && activeId !== key) alertUser(part ? `${part.name}: ${name(current)}` : 'Session finished');
+  else if (!activeId && key) alertUser(`${part.name}: ${name(current)}`);
+  activeId = key;
 
-  $('state').textContent = current ? `Now, until ${clock(current.end)}`
-    : next ? `Next block at ${new Date(next.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Starts in`
-    : synced || events.length ? 'No more study blocks today or tomorrow.' : 'Connect your calendar to begin.';
-  $('title').textContent = shown?.title ?? '';
-  $('desc').textContent = shown?.desc ?? '';
-  $('time').textContent = current ? format(current.end - now) : next ? format(next.start - now) : '--:--';
-  $('bar').value = current ? (now - current.start) / (current.end - current.start) : 0;
-  document.title = current ? `${$('time').textContent} · ${current.title}` : 'Study timer';
+  $('state').textContent = part ? `Until ${clock(part.end)}`
+    : next ? `Starts at ${clock(next.start)}`
+    : synced || events.length ? 'Nothing else scheduled' : 'Connect your calendar to begin';
+  $('title').textContent = shown ? name(shown) : '';
+  $('phase').textContent = part ? part.name : next ? 'Up next' : '';
+  $('time').textContent = part ? format(part.end - now) : next ? format(next.start - now) : '--:--';
+  $('arc').style.strokeDashoffset = part ? 100 * (now - part.start) / (part.end - part.start) : 100;
+  document.body.classList.toggle('resting', !!part?.rest);
+  document.title = part ? `${$('time').textContent} · ${part.name}` : 'Study timer';
+  $('steps').replaceChildren(...(parts.length > 1 ? parts : []).map((s, n) => {
+    const bar = el('i', '', n < i ? 'done' : n === i ? 'live' : '');
+    bar.style.flexGrow = s.end - s.start;
+    return bar;
+  }));
 
-  const today = new Date().toDateString();
-  $('list').replaceChildren(...events
-    .filter(e => new Date(e.start).toDateString() === today)
-    .map(e => {
-      const li = document.createElement('li');
-      li.textContent = `${clock(e.start)} – ${clock(e.end)}  ${e.title}`;
-      li.className = e.end <= now ? 'past' : e === current ? 'on' : '';
-      return li;
-    }));
+  const sig = JSON.stringify([events, key, new Date().toDateString(), events.filter(e => e.end <= now).length]);
+  if (sig !== drawn) { drawn = sig; renderList(now, current); }
 }
-
 $('connect').onclick = connect;
 sync();
 tick();
 setInterval(tick, 1000);
 setInterval(sync, 60000);
+
+function setWide(wide) {
+  document.querySelector('main').classList.toggle('wide', wide);
+  $('toggle').textContent = wide ? 'Show schedule' : 'Hide schedule';
+  localStorage.setItem('wide', wide);
+}
+
+$('toggle').onclick = () => setWide(!document.querySelector('main').classList.contains('wide'));
+setWide(localStorage.getItem('wide') === 'true');
